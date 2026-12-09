@@ -30,3 +30,11 @@ for name in ("build.gradle.kts", "build.gradle"):
     print("patched", g.name)
 
 print("AndroidManifest جاهز")
+
+# بعض الإضافات (مثل tflite_flutter) تستخدم Java 1.8 مع Kotlin 17؛ نحوّل الخطأ إلى تحذير
+gp = root / "android/gradle.properties"
+t = gp.read_text(encoding="utf-8") if gp.exists() else ""
+if "kotlin.jvm.target.validation.mode" not in t:
+    t = t.rstrip("\n") + "\nkotlin.jvm.target.validation.mode=warning\n"
+    gp.write_text(t, encoding="utf-8")
+    print("gradle.properties جاهز")
