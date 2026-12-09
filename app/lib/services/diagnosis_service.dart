@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../data/disease_kb.dart';
 import 'crop_doctor_ai.dart';
@@ -80,27 +79,15 @@ class DiagnosisService {
   DiagnosisService._();
   static final instance = DiagnosisService._();
 
-  Interpreter? _interp;
   List<String> _labels = [];
   bool _tried = false;
   String? loadError;
 
-  bool get modelAvailable => _interp != null;
+  bool get modelAvailable => false; // النموذج المحلي معطّل في هذا الإصدار
 
   Future<bool> ensureLoaded() async {
-    if (_interp != null) return true;
-    if (_tried) return false;
-    _tried = true;
-    try {
-      final raw = await rootBundle.loadString(kLabelsAsset);
-      _labels = raw.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-      _interp = await Interpreter.fromAsset(kModelAsset);
-      return true;
-    } catch (e) {
-      loadError = '$e';
-      _interp = null;
-      return false;
-    }
+    loadError = 'النموذج المحلي غير مفعّل في هذا الإصدار';
+    return false;
   }
 
   /// التشخيص: السحابي أولاً (حسب الإعداد) ثم النموذج المحلي احتياطياً
@@ -141,39 +128,7 @@ class DiagnosisService {
       ], area, true);
     }
 
-    final interp = _interp!;
-    final inT = interp.getInputTensor(0);
-    final shape = inT.shape; // [1, h, w, 3]
-    final h = shape.length > 2 ? shape[1] : 224;
-    final w = shape.length > 2 ? shape[2] : 224;
-    final resized = img.copyResizeCropSquare(image, size: max(h, w));
-    final isUint8 = inT.type == TensorType.uint8;
-
-    final input = [
-      List.generate(h, (y) => List.generate(w, (x) {
-            final p = resized.getPixel(x, y);
-            if (isUint8) return [p.r.toInt(), p.g.toInt(), p.b.toInt()];
-            final s = kNormalizeTo01 ? 255.0 : 1.0;
-            return [p.r / s, p.g / s, p.b / s];
-          })),
-    ];
-
-    final outT = interp.getOutputTensor(0);
-    final n = outT.shape.last;
-    final outUint8 = outT.type == TensorType.uint8;
-    final List<List<num>> output = [outUint8 ? List<int>.filled(n, 0) : List<double>.filled(n, 0)];
-    interp.run(input, output);
-
-    var probs = output.first.map((e) => outUint8 ? e / 255.0 : e.toDouble()).toList();
-    final sum = probs.fold<double>(0, (a, b) => a + b);
-    if (sum < 0.98 || sum > 1.02 || probs.any((p) => p < 0)) probs = _softmax(probs);
-
-    final ranked = <Candidate>[];
-    for (var i = 0; i < probs.length; i++) {
-      ranked.add(Candidate(i < _labels.length ? _labels[i] : 'class_$i', probs[i]));
-    }
-    ranked.sort((a, b) => b.p.compareTo(a.p));
-    return DiagnosisOutput(ranked.take(5).toList(), area, false);
+    throw StateError('unreachable');
   }
 
   List<double> _softmax(List<double> x) {
