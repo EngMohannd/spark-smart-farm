@@ -16,11 +16,11 @@
 #include "irrigation.h"
 #include "trust_bundle.h"
 
-enum OtaPhase : uint8_t { OTA_IDLE, OTA_CHECKING, OTA_DOWNLOADING, OTA_FAILED, OTA_DONE };
+enum OtaPhase : uint8_t { SOTA_IDLE, SOTA_CHECKING, SOTA_DOWNLOADING, SOTA_FAILED, SOTA_DONE };
 const char* OTA_PHASE_NAMES[] = {"idle", "checking", "downloading", "failed", "done"};
 
 struct OtaState {
-  uint8_t phase = OTA_IDLE;
+  uint8_t phase = SOTA_IDLE;
   char    latest[16] = "";
   char    url[200] = "";
   char    md5[33] = "";
@@ -45,12 +45,12 @@ bool otaUpdateAvailable() { return ota.latest[0] && versionCmp(ota.latest, FW_VE
 
 static void otaFail(const char* why) {
   strlcpy(ota.err, why, sizeof(ota.err));
-  ota.phase = OTA_FAILED;
+  ota.phase = SOTA_FAILED;
   raiseAlert(SEV_WARN, "فشل تحديث البرنامج: %s", why);
 }
 
 static void otaCheck() {
-  ota.phase = OTA_CHECKING; ota.err[0] = 0;
+  ota.phase = SOTA_CHECKING; ota.err[0] = 0;
   WiFiClientSecure c; c.setCACert(TRUST_BUNDLE);
   HTTPClient h;
   h.setTimeout(10000);
@@ -66,7 +66,7 @@ static void otaCheck() {
   strlcpy(ota.url, d["url"] | "", sizeof(ota.url));
   strlcpy(ota.md5, d["md5"] | "", sizeof(ota.md5));
   strlcpy(ota.notes, d["notes"] | "", sizeof(ota.notes));
-  ota.phase = OTA_IDLE;
+  ota.phase = SOTA_IDLE;
   Serial.printf("[OTA] latest %s (current %s)\n", ota.latest, FW_VERSION);
 }
 
@@ -77,7 +77,7 @@ static void otaInstall() {
   irrigationStopAll("تحديث البرنامج");
   delay(2500);                    // وقت لإغلاق المحابس بعد المضخة
   allOff();
-  ota.phase = OTA_DOWNLOADING; ota.pct = 0;
+  ota.phase = SOTA_DOWNLOADING; ota.pct = 0;
 
   WiFiClientSecure c; c.setCACert(TRUST_BUNDLE);
   HTTPClient h;
@@ -111,7 +111,7 @@ static void otaInstall() {
   }
   h.end();
   if (!Update.end(true)) { otaFail(Update.hasError() ? "فشل التحقق من سلامة الملف (MD5)" : "فشل الإنهاء"); return; }
-  ota.phase = OTA_DONE; ota.pct = 100;
+  ota.phase = SOTA_DONE; ota.pct = 100;
   raiseAlert(SEV_INFO, "اكتمل تحديث البرنامج — إعادة التشغيل");
   alertsSaveNow();
   delay(500);

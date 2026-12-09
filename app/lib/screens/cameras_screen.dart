@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/cam.dart';
+import '../models/farm_state.dart' show agoLabel;
 import '../models/farm_profile.dart';
 import '../services/crop_doctor_ai.dart';
 import '../services/diagnosis_service.dart';

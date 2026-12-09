@@ -283,7 +283,7 @@ bool handleCommand(JsonVariantConst cmd, JsonObject out, int role = R_OWNER, con
     const char* m = cmd["md5"] | "";
     if (u[0]) { strlcpy(ota.url, u, sizeof(ota.url)); strlcpy(ota.md5, m, sizeof(ota.md5)); ota.latest[0] = 0; }
     if (!ota.url[0]) { ok = false; msg = "ابحث عن تحديث أولاً"; }
-    else if (ota.phase == OTA_DOWNLOADING) { ok = false; msg = "التحديث جارٍ بالفعل"; }
+    else if (ota.phase == SOTA_DOWNLOADING) { ok = false; msg = "التحديث جارٍ بالفعل"; }
     else { ota.installReq = true; msg = "سيبدأ التحديث — ستتوقف الأجهزة لدقيقة تقريباً"; }
   }
   else if (!strcmp(c, "sms_test")) {
