@@ -50,3 +50,23 @@ for name, snippet in (
         if "lintVital" not in s:
             g.write_text(s + snippet, encoding="utf-8")
             print("lint disabled in", name)
+
+# توقيع ثابت اختياري: إن وُجد مفتاح في أسرار المستودع تُثبَّت التحديثات فوق النسخة السابقة
+import os
+kts = root / "android/app/build.gradle.kts"
+if os.environ.get("SPARK_KS_PATH") and kts.exists():
+    s = kts.read_text(encoding="utf-8")
+    if 'create("spark")' not in s:
+        block = (
+            "    signingConfigs {\n"
+            '        create("spark") {\n'
+            '            storeFile = file(System.getenv("SPARK_KS_PATH"))\n'
+            '            storePassword = System.getenv("SPARK_KS_PASS")\n'
+            '            keyAlias = "spark"\n'
+            '            keyPassword = System.getenv("SPARK_KS_PASS")\n'
+            "        }\n    }\n    "
+        )
+        s = s.replace("buildTypes {", block + "buildTypes {", 1)
+        s = s.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("spark")')
+        kts.write_text(s, encoding="utf-8")
+        print("signing configured")

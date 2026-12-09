@@ -40,7 +40,7 @@ jobs:
           MD5=$(md5sum build/SparkFarm.ino.bin | cut -d' ' -f1)
           REPO=${{ github.repository }}
           cat > build/version.json <<JSON
-          {"version":"$FW","url":"https://github.com/$REPO/releases/download/v$FW/SparkFarm.ino.bin","md5":"$MD5","notes":"الإصدار $FW من مزرعة سبارك"}
+          {"version":"$FW","url":"https://github.com/$REPO/releases/latest/download/SparkFarm.ino.bin","md5":"$MD5","notes":"الإصدار $FW من مزرعة سبارك"}
           JSON
           cat build/version.json
       - name: ترجمة برنامج الكاميرا ESP32-CAM
@@ -78,6 +78,11 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: مفتاح التوقيع (من أسرار المستودع إن وُجد)
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/spark.jks"; echo "SPARK_KS_PATH=$RUNNER_TEMP/spark.jks" >> $GITHUB_ENV; fi
       - name: توليد مجلد android
         run: |
           flutter create --platforms=android --org com.spark --project-name spark_smart_farm .
@@ -85,13 +90,44 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
-      - run: flutter build apk --release
+      - run: flutter build apk --release --build-number=${{ github.run_number }}
+        env:
+          SPARK_KS_PASS: ${{ secrets.KEYSTORE_PASS }}
       - uses: actions/upload-artifact@v4
         with:
           name: SparkSmartFarm-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
+      - name: تجهيز اسم ثابت للملف
+        run: cp build/app/outputs/flutter-apk/app-release.apk ../SparkSmartFarm.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-for-release
+          path: SparkSmartFarm.apk
       - name: إرفاق التطبيق بالإصدار
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: app/build/app/outputs/flutter-apk/app-release.apk
+
+  publish:
+    # إصدار «الأحدث» يتجدد مع كل رفع إلى main، فيبقى رابط التنزيل ثابتاً
+    needs: [firmware, app]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-for-release
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: SparkFarm-firmware
+          path: out
+      - name: نشر الإصدار الأحدث
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag -y --repo ${{ github.repository }} || true
+          gh release create latest out/* --repo ${{ github.repository }} --target ${{ github.sha }} --latest \
+            --title "مزرعة سبارك — الأحدث" \
+            --notes "آخر نسخة مبنية من الفرع الرئيسي (بناء رقم ${{ github.run_number }}). ثبّت ملف SparkSmartFarm.apk"
