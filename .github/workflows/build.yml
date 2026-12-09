@@ -1,0 +1,97 @@
+# يبني ملف APK للتطبيق ويترجم برنامج ESP32 تلقائياً عند كل رفع للمستودع
+# النتائج تظهر في تبويب Actions ← آخر تشغيل ← Artifacts
+# عند رفع وسم إصدار (مثال: git tag v1.3.0 && git push --tags) يُنشر إصدار على GitHub Releases
+# يحوي SparkFarm.ino.bin و version.json، فتجده أجهزة ESP32 وتحدّث نفسها عن بعد
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: تثبيت نواة ESP32 والمكتبات
+        run: |
+          URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index --additional-urls $URL
+          arduino-cli core install esp32:esp32 --additional-urls $URL
+          arduino-cli lib install "WiFiManager" "PubSubClient" "ArduinoJson" "DHT sensor library" \
+            "Adafruit Unified Sensor" "OneWire" "DallasTemperature" "LiquidCrystal I2C"
+      - name: ترجمة البرنامج
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs \
+            --warnings default --output-dir build firmware/SparkFarm
+      - name: التحقق من تطابق رقم الإصدار مع الوسم
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          FW=$(grep -oP '#define FW_VERSION\s+"\K[^"]+' firmware/SparkFarm/config.h)
+          TAG=${GITHUB_REF_NAME#v}
+          if [ "$FW" != "$TAG" ]; then echo "FW_VERSION=$FW لا يطابق الوسم $TAG"; exit 1; fi
+      - name: ملف version.json
+        run: |
+          FW=$(grep -oP '#define FW_VERSION\s+"\K[^"]+' firmware/SparkFarm/config.h)
+          MD5=$(md5sum build/SparkFarm.ino.bin | cut -d' ' -f1)
+          REPO=${{ github.repository }}
+          cat > build/version.json <<JSON
+          {"version":"$FW","url":"https://github.com/$REPO/releases/download/v$FW/SparkFarm.ino.bin","md5":"$MD5","notes":"الإصدار $FW من مزرعة سبارك"}
+          JSON
+          cat build/version.json
+      - name: ترجمة برنامج الكاميرا ESP32-CAM
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=huge_app \
+            --warnings default --output-dir build-cam firmware/SparkCam
+          cp build-cam/SparkCam.ino.bin build/SparkCam.ino.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SparkFarm-firmware
+          path: |
+            build/*.bin
+            build/version.json
+      - name: نشر الإصدار
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/SparkFarm.ino.bin
+            build/SparkCam.ino.bin
+            build/version.json
+
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: توليد مجلد android
+        run: |
+          flutter create --platforms=android --org com.spark --project-name spark_smart_farm .
+          python3 tool/prepare_android.py
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SparkSmartFarm-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+      - name: إرفاق التطبيق بالإصدار
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/build/app/outputs/flutter-apk/app-release.apk

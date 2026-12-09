@@ -1,0 +1,32 @@
+name: spark_smart_farm
+description: "مزرعة سبارك الذكية — ري وتسميد آلي ومراقبة وتحكم عن بعد عبر ESP32"
+publish_to: 'none'
+version: 1.4.0+5
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  mqtt_client: ^10.5.1
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  image_picker: ^1.1.2
+  image: ^4.2.0
+  tflite_flutter: ^0.11.0
+  pdf: ^3.11.1
+  printing: ^5.13.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/models/
+    - assets/fonts/

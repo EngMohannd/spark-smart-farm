@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""يجهّز مجلد android بعد `flutter create` : صلاحية الإنترنت، السماح بـ HTTP المحلي، الاسم، minSdk.
+الاستخدام (من مجلد app):
+    flutter create --platforms=android --org com.spark --project-name spark_smart_farm .
+    python3 tool/prepare_android.py
+"""
+import pathlib
+import re
+
+root = pathlib.Path(__file__).resolve().parent.parent
+manifest = root / "android/app/src/main/AndroidManifest.xml"
+m = manifest.read_text(encoding="utf-8")
+
+if "android.permission.INTERNET" not in m:
+    m = m.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+if "usesCleartextTraffic" not in m:
+    # مطلوب للتحكم المحلي عبر http://192.168.x.x
+    m = m.replace("<application", '<application\n        android:usesCleartextTraffic="true"', 1)
+m = re.sub(r'android:label="[^"]*"', 'android:label="مزرعة سبارك"', m, count=1)
+manifest.write_text(m, encoding="utf-8")
+
+for name in ("build.gradle.kts", "build.gradle"):
+    g = root / "android/app" / name
+    if not g.exists():
+        continue
+    s = g.read_text(encoding="utf-8")
+    s = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 26", s)
+    s = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 26", s)
+    g.write_text(s, encoding="utf-8")
+    print("patched", g.name)
+
+print("AndroidManifest جاهز")
